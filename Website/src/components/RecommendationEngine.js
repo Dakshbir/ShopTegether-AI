@@ -73,7 +73,7 @@ const scoreProduct = (product, currentProduct, viewedIds, recentSearches) => {
 // ─── Main component ──────────────────────────────────────────────────────────
 const RecommendationEngine = ({ currentProduct, title, maxItems = 4, showHeader = true }) => {
   const [recs, setRecs] = useState([]);
-  const history = useHistory ? useHistory() : null;
+  const history = useHistory();
 
   useEffect(() => {
     // Track current product view

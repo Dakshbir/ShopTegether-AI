@@ -556,32 +556,34 @@ class Video extends Component {
 		return (
 			<div>
 				{this.state.askForUsername === true ?
-					<div>
+					<div style={{
+						background: 'linear-gradient(135deg, #232f3e, #37475a)',
+						minHeight: '100vh',
+						display: 'flex',
+						flexDirection: 'column',
+						alignItems: 'center',
+						justifyContent: 'center',
+						padding: '20px'
+					}}>
 						<div style={{
-							background: 'linear-gradient(135deg, #232f3e, #37475a)',
-							minHeight: '100vh',
-							display: 'flex',
-							flexDirection: 'column',
-							alignItems: 'center',
-							justifyContent: 'center',
-							padding: '20px'
+							background: 'white',
+							borderRadius: '16px',
+							padding: '32px',
+							width: '400px',
+							maxWidth: '90%',
+							textAlign: 'center',
+							boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
 						}}>
-							<div style={{
-								background: 'white',
-								borderRadius: '16px',
-								padding: '32px',
-								width: '400px',
-								maxWidth: '90%',
-								textAlign: 'center',
-								boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
-							}}>
-								<h2 style={{ margin: '0 0 4px', color: '#232f3e' }}>ShopTogether AI</h2>
-								<p style={{ color: '#888', margin: '0 0 24px', fontSize: '14px' }}>Join the shopping session</p>
-								<span style={{ color:'#aaa', fontSize:'11px' }}>🔗 {getJitsiRoom().slice(0,24)}...</span>
-								<Button size="small" onClick={this.copyUrl} style={{ background:'#FF9900', color:'#232f3e', fontSize:'11px', textTransform:'none', fontWeight:'bold', borderRadius:'6px' }}>Copy Link</Button>
-								<Button size="small" onClick={this.shareOnWhatsApp} style={{ background:'#25D366', color:'white', fontSize:'11px', textTransform:'none', fontWeight:'bold', borderRadius:'6px' }}>WhatsApp</Button>
-								</div>
-							</div>
+							<h2 style={{ margin: '0 0 4px', color: '#232f3e' }}>ShopTogether AI</h2>
+							<p style={{ color: '#888', margin: '0 0 24px', fontSize: '14px' }}>Join the shopping session</p>
+							<span style={{ color:'#aaa', fontSize:'11px' }}>🔗 {getJitsiRoom().slice(0,24)}...</span>
+							<Button size="small" onClick={this.copyUrl} style={{ background:'#FF9900', color:'#232f3e', fontSize:'11px', textTransform:'none', fontWeight:'bold', borderRadius:'6px' }}>Copy Link</Button>
+							<Button size="small" onClick={this.shareOnWhatsApp} style={{ background:'#25D366', color:'white', fontSize:'11px', textTransform:'none', fontWeight:'bold', borderRadius:'6px' }}>WhatsApp</Button>
+						</div>
+					</div>
+				:
+					<div style={{ display: 'flex', width: '100%', height: '100vh', background: '#1a1a2e', overflow: 'hidden' }}>
+						<div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
 
 							{/* Video Grid */}
 							<Row id="main" className="flex-container" style={{
@@ -699,6 +701,7 @@ class Video extends Component {
 									</div>
 								</Modal.Body>
 							</Modal>
+
 						</div>
 
 						{/* Shopping Sidebar */}

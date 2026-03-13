@@ -1,19 +1,26 @@
 import React, { Component } from 'react'
 import Video from './Video'
-import Home from './Home'
+import Landing from './pages/Landing'
+import ProductCatalog from './pages/ProductCatalog'
+import ProductDetail from './pages/ProductDetail'
+import TryOnPage from './pages/TryOnPage'
+import LanguageProvider from './context/LanguageContext'
 import { BrowserRouter as Router, Switch, Route } from 'react-router-dom';
 
 class App extends Component {
 	render() {
 		return (
-			<div>
+			<LanguageProvider>
 				<Router>
 					<Switch>
-						<Route path="/" exact component={Home} />
+						<Route path="/" exact component={Landing} />
+						<Route path="/shop" exact component={ProductCatalog} />
+						<Route path="/product/:id" component={ProductDetail} />
+						<Route path="/tryon" component={TryOnPage} />
 						<Route path="/:url" component={Video} />
 					</Switch>
 				</Router>
-			</div>
+			</LanguageProvider>
 		)
 	}
 }

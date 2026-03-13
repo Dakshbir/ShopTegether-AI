@@ -79,7 +79,7 @@ class VideoCapture:
                 orig_mask_inv = cv2.bitwise_not(orig_mask)
                 origshirtHeight, origshirtWidth = imgshirt.shape[:2]
                 face_cascade = cv2.CascadeClassifier(
-                    '.\haarcascade_frontalface_default.xml')
+                    r'.\haarcascade_frontalface_default.xml')
                 img_h, img_w = frame.shape[:2]
                 self.cap.set(3, frame_width)
                 self.cap.set(4, frame_height)

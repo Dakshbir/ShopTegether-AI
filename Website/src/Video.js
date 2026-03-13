@@ -11,6 +11,8 @@ import ScreenShareIcon from '@material-ui/icons/ScreenShare'
 import StopScreenShareIcon from '@material-ui/icons/StopScreenShare'
 import CallEndIcon from '@material-ui/icons/CallEnd'
 import ChatIcon from '@material-ui/icons/Chat'
+import ShoppingCartIcon from '@material-ui/icons/ShoppingCart'
+import AddIcon from '@material-ui/icons/Add'
 
 import { message } from 'antd'
 import 'antd/dist/antd.css'
@@ -20,12 +22,15 @@ import Modal from 'react-bootstrap/Modal'
 import 'bootstrap/dist/css/bootstrap.css'
 import "./Video.css"
 
+import ShopSidebar from './components/ShopSidebar'
+import ChatBot from './components/ChatBot'
+import products from './data/products'
+
 const server_url = process.env.NODE_ENV === 'production' ? ' ' : "http://localhost:4001"
 
 var connections = {}
 const peerConnectionConfig = {
 	'iceServers': [
-		// { 'urls': 'stun:stun.services.mozilla.com' },
 		{ 'urls': 'stun:stun.l.google.com:19302' },
 	]
 }
@@ -53,6 +58,11 @@ class Video extends Component {
 			newmessages: 0,
 			askForUsername: true,
 			username: faker.internet.userName(),
+			// Shopping features
+			showSidebar: true,
+			sharedWishlist: [],
+			participants: 1,
+			showAddProduct: false,
 		}
 		connections = {}
 
@@ -280,6 +290,16 @@ class Video extends Component {
 
 			socket.on('chat-message', this.addMessage)
 
+			// Wishlist sync
+			socket.on('wishlist-sync', (wishlist) => {
+				this.setState({ sharedWishlist: wishlist });
+			})
+
+			// Product shared by another user
+			socket.on('product-shared', (productData, userName) => {
+				message.info(`${userName} shared a product: ${productData.name}`);
+			})
+
 			socket.on('user-left', (id) => {
 				let video = document.querySelector(`[data-socket="${id}"]`)
 				if (video !== null) {
@@ -289,23 +309,23 @@ class Video extends Component {
 					let main = document.getElementById('main')
 					this.changeCssVideos(main)
 				}
+				this.setState({ participants: Math.max(1, this.state.participants - 1) });
 			})
 
 			socket.on('user-joined', (id, clients) => {
+				this.setState({ participants: clients.length });
+
 				clients.forEach((socketListId) => {
 					connections[socketListId] = new RTCPeerConnection(peerConnectionConfig)
-					//Wait for ice candidate       
 					connections[socketListId].onicecandidate = function (event) {
 						if (event.candidate != null) {
 							socket.emit('signal', socketListId, JSON.stringify({ 'ice': event.candidate }))
 						}
 					}
 
-					//Wait for video stream
 					connections[socketListId].onaddstream = (event) => {
-						//mute and full screen button
 						var searchVidep = document.querySelector(`[data-socket="${socketListId}"]`)
-						if (searchVidep !== null) { 
+						if (searchVidep !== null) {
 							searchVidep.srcObject = event.stream
 						} else {
 							elms = clients.length
@@ -329,7 +349,6 @@ class Video extends Component {
 						}
 					}
 
-					//Add local video stream
 					if (window.localStream !== undefined && window.localStream !== null) {
 						connections[socketListId].addStream(window.localStream)
 					} else {
@@ -342,11 +361,11 @@ class Video extends Component {
 				if (id === socketId) {
 					for (let id2 in connections) {
 						if (id2 === socketId) continue
-						
+
 						try {
 							connections[id2].addStream(window.localStream)
 						} catch(e) {}
-			
+
 						connections[id2].createOffer().then((description) => {
 							connections[id2].setLocalDescription(description)
 								.then(() => {
@@ -358,6 +377,18 @@ class Video extends Component {
 				}
 			})
 		})
+
+		// Check if there's a product to share from localStorage
+		setTimeout(() => {
+			const stored = localStorage.getItem('shareProduct');
+			if (stored) {
+				try {
+					const product = JSON.parse(stored);
+					this.addProductToWishlist(product);
+					localStorage.removeItem('shareProduct');
+				} catch(e) {}
+			}
+		}, 2000);
 	}
 
 	silence = () => {
@@ -437,9 +468,32 @@ class Video extends Component {
 		let userAgent = (navigator && (navigator.userAgent || '')).toLowerCase()
 		let vendor = (navigator && (navigator.vendor || '')).toLowerCase()
 		let matchChrome = /google inc/.test(vendor) ? userAgent.match(/(?:chrome|crios)\/(\d+)/) : null
-		// let matchFirefox = userAgent.match(/(?:firefox|fxios)\/(\d+)/)
-		// return matchChrome !== null || matchFirefox !== null
 		return matchChrome !== null
+	}
+
+	// Shopping features
+	toggleSidebar = () => this.setState({ showSidebar: !this.state.showSidebar })
+
+	addProductToWishlist = (product) => {
+		if (!socket) return;
+		const productData = {
+			productId: product.id,
+			name: product.name,
+			nameHi: product.nameHi,
+			price: product.price,
+			image: product.image,
+		};
+		socket.emit('add-to-wishlist', productData, this.state.username);
+	}
+
+	handleVote = (productId, vote) => {
+		if (!socket) return;
+		socket.emit('vote-product', productId, vote, this.state.username);
+	}
+
+	handleRemoveFromWishlist = (productId) => {
+		if (!socket) return;
+		socket.emit('remove-from-wishlist', productId);
 	}
 
 	render() {
@@ -455,79 +509,264 @@ class Video extends Component {
 			<div>
 				{this.state.askForUsername === true ?
 					<div>
-						<div style={{background: "white", width: "30%", height: "auto", padding: "20px", minWidth: "400px",
-								textAlign: "center", margin: "auto", marginTop: "50px", justifyContent: "center"}}>
-							<p style={{ margin: 0, fontWeight: "bold", paddingRight: "50px" }}>Set your username</p>
-							<Input placeholder="Username" value={this.state.username} onChange={e => this.handleUsername(e)} />
-							<Button variant="contained" color="primary" onClick={this.connect} style={{ margin: "20px", background:"pink", color:"black" }}>Connect</Button>
-						</div>
+						<div style={{
+							background: 'linear-gradient(135deg, #232f3e, #37475a)',
+							minHeight: '100vh',
+							display: 'flex',
+							flexDirection: 'column',
+							alignItems: 'center',
+							justifyContent: 'center',
+							padding: '20px'
+						}}>
+							<div style={{
+								background: 'white',
+								borderRadius: '16px',
+								padding: '32px',
+								width: '400px',
+								maxWidth: '90%',
+								textAlign: 'center',
+								boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
+							}}>
+								<h2 style={{ margin: '0 0 4px', color: '#232f3e' }}>ShopTogether AI</h2>
+								<p style={{ color: '#888', margin: '0 0 24px', fontSize: '14px' }}>Join the shopping session</p>
+								<Input
+									placeholder="Your name"
+									value={this.state.username}
+									onChange={e => this.handleUsername(e)}
+									style={{ marginBottom: '16px' }}
+									fullWidth
+								/>
+								<Button
+									variant="contained"
+									onClick={this.connect}
+									fullWidth
+									style={{
+										background: '#FF9900',
+										color: '#232f3e',
+										fontWeight: 'bold',
+										padding: '12px',
+										borderRadius: '8px',
+										textTransform: 'none',
+										fontSize: '16px'
+									}}
+								>
+									Join Session
+								</Button>
+							</div>
 
-						<div style={{ justifyContent: "center", textAlign: "center", paddingTop: "40px" }}>
-							<video id="my-video" ref={this.localVideoref} autoPlay muted style={{
-								borderStyle: "solid",borderColor: "#bdbdbd",objectFit: "fill",width: "60%",height: "30%"}}></video>
+							<div style={{ marginTop: '24px' }}>
+								<video id="my-video" ref={this.localVideoref} autoPlay muted style={{
+									borderRadius: '12px',
+									borderStyle: "solid", borderColor: "#bdbdbd", objectFit: "fill",
+									width: "320px", height: "240px"
+								}}></video>
+							</div>
 						</div>
 					</div>
 					:
-					<div>
-						<div className="btn-down" style={{ backgroundColor: "whitesmoke", color: "whitesmoke", textAlign: "center" }}>
-							<IconButton style={{ color: "#424242" }} onClick={this.handleVideo}>
-								{(this.state.video === true) ? <VideocamIcon /> : <VideocamOffIcon />}
-							</IconButton>
-
-							<IconButton style={{ color: "#f44336" }} onClick={this.handleEndCall}>
-								<CallEndIcon />
-							</IconButton>
-
-							<IconButton style={{ color: "#424242" }} onClick={this.handleAudio}>
-								{this.state.audio === true ? <MicIcon /> : <MicOffIcon />}
-							</IconButton>
-
-							{this.state.screenAvailable === true ?
-								<IconButton style={{ color: "#424242" }} onClick={this.handleScreen}>
-									{this.state.screen === true ? <ScreenShareIcon /> : <StopScreenShareIcon />}
-								</IconButton>
-								: null}
-
-							<Badge badgeContent={this.state.newmessages} max={999} color="secondary" onClick={this.openChat}>
-								<IconButton style={{ color: "#424242" }} onClick={this.openChat}>
-									<ChatIcon />
-								</IconButton>
-							</Badge>
-						</div>
-
-						<Modal show={this.state.showModal} onHide={this.closeChat} style={{ zIndex: "999999" }}>
-							<Modal.Header closeButton>
-								<Modal.Title>Chat Room</Modal.Title>
-							</Modal.Header>
-							<Modal.Body style={{ overflow: "auto", overflowY: "auto", height: "400px", textAlign: "left" }} >
-								{this.state.messages.length > 0 ? this.state.messages.map((item, index) => (
-									<div key={index} style={{textAlign: "left"}}>
-										<p style={{ wordBreak: "break-all" }}><b>{item.sender}</b>: {item.data}</p>
-									</div>
-								)) : <p>No message yet</p>}
-							</Modal.Body>
-							<Modal.Footer className="div-send-msg">
-								<Input placeholder="Message" value={this.state.message} onChange={e => this.handleMessage(e)} />
-								<Button variant="contained" color="primary" onClick={this.sendMessage} style={{ background:"pink", color:"black"}}>Send</Button>
-							</Modal.Footer>
-						</Modal>
-
-						<div className="container">
-							<div style={{ paddingTop: "20px" }}>
-								<Input value={window.location.href} disable="true"></Input>
-								<Button style={{backgroundColor: "pink",color: "black",marginLeft: "20px",
-									marginTop: "10px",width: "120px",fontSize: "10px"
-								}} onClick={this.copyUrl}>Copy invite link</Button>
+					<div style={{ display: 'flex', height: '100vh', background: '#1a1a2e' }}>
+						{/* Video Area */}
+						<div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+							{/* Top Bar */}
+							<div style={{
+								padding: '8px 16px',
+								background: 'rgba(0,0,0,0.3)',
+								display: 'flex',
+								alignItems: 'center',
+								justifyContent: 'space-between',
+								zIndex: 10
+							}}>
+								<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+									<span style={{ color: '#FF9900', fontWeight: 'bold', fontSize: '16px' }}>ShopTogether AI</span>
+									<span style={{
+										background: '#388e3c',
+										color: 'white',
+										padding: '2px 8px',
+										borderRadius: '10px',
+										fontSize: '11px'
+									}}>
+										{this.state.participants} online
+									</span>
+								</div>
+								<div style={{ display: 'flex', gap: '8px' }}>
+									<Input
+										value={window.location.href}
+										disabled
+										style={{ color: 'white', fontSize: '12px', width: '200px' }}
+									/>
+									<Button
+										size="small"
+										onClick={this.copyUrl}
+										style={{
+											background: '#FF9900',
+											color: '#232f3e',
+											fontSize: '11px',
+											textTransform: 'none',
+											fontWeight: 'bold',
+											borderRadius: '6px'
+										}}
+									>
+										Copy Link
+									</Button>
+								</div>
 							</div>
 
-							<Row id="main" className="flex-container" style={{ margin: 0, padding: 0 }}>
+							{/* Video Grid */}
+							<Row id="main" className="flex-container" style={{
+								margin: 0, padding: '8px', flex: 1,
+								flexWrap: 'wrap', alignContent: 'center'
+							}}>
 								<video id="my-video" ref={this.localVideoref} autoPlay muted style={{
-									borderStyle: "solid",borderColor: "#bdbdbd",margin: "10px",objectFit: "fill",
-									width: "100%",height: "100%"}}></video>
+									borderRadius: '8px',
+									borderStyle: "solid", borderColor: "#444", margin: "4px", objectFit: "fill",
+									width: "100%", height: "100%"
+								}}></video>
 							</Row>
+
+							{/* Bottom Controls */}
+							<div style={{
+								padding: '12px',
+								background: 'rgba(0,0,0,0.5)',
+								display: 'flex',
+								alignItems: 'center',
+								justifyContent: 'center',
+								gap: '8px',
+								zIndex: 10
+							}}>
+								<IconButton style={{ color: this.state.video ? "white" : "#ff6b6b", background: 'rgba(255,255,255,0.1)' }} onClick={this.handleVideo}>
+									{(this.state.video === true) ? <VideocamIcon /> : <VideocamOffIcon />}
+								</IconButton>
+
+								<IconButton style={{ color: "white", background: "#f44336" }} onClick={this.handleEndCall}>
+									<CallEndIcon />
+								</IconButton>
+
+								<IconButton style={{ color: this.state.audio ? "white" : "#ff6b6b", background: 'rgba(255,255,255,0.1)' }} onClick={this.handleAudio}>
+									{this.state.audio === true ? <MicIcon /> : <MicOffIcon />}
+								</IconButton>
+
+								{this.state.screenAvailable === true ?
+									<IconButton style={{ color: "white", background: 'rgba(255,255,255,0.1)' }} onClick={this.handleScreen}>
+										{this.state.screen === true ? <ScreenShareIcon /> : <StopScreenShareIcon />}
+									</IconButton>
+									: null}
+
+								<Badge badgeContent={this.state.newmessages} max={999} color="secondary" onClick={this.openChat}>
+									<IconButton style={{ color: "white", background: 'rgba(255,255,255,0.1)' }} onClick={this.openChat}>
+										<ChatIcon />
+									</IconButton>
+								</Badge>
+
+								<IconButton
+									style={{
+										color: "white",
+										background: this.state.showSidebar ? '#FF9900' : 'rgba(255,255,255,0.1)'
+									}}
+									onClick={this.toggleSidebar}
+								>
+									<ShoppingCartIcon />
+								</IconButton>
+							</div>
+
+							{/* Chat Modal */}
+							<Modal show={this.state.showModal} onHide={this.closeChat} style={{ zIndex: "999999" }}>
+								<Modal.Header closeButton>
+									<Modal.Title>Chat Room</Modal.Title>
+								</Modal.Header>
+								<Modal.Body style={{ overflow: "auto", overflowY: "auto", height: "400px", textAlign: "left" }} >
+									{this.state.messages.length > 0 ? this.state.messages.map((item, index) => (
+										<div key={index} style={{textAlign: "left"}}>
+											<p style={{ wordBreak: "break-all" }}><b>{item.sender}</b>: {item.data}</p>
+										</div>
+									)) : <p>No message yet</p>}
+								</Modal.Body>
+								<Modal.Footer className="div-send-msg">
+									<Input placeholder="Message" value={this.state.message} onChange={e => this.handleMessage(e)} />
+									<Button variant="contained" color="primary" onClick={this.sendMessage} style={{ background:"#FF9900", color:"#232f3e"}}>Send</Button>
+								</Modal.Footer>
+							</Modal>
+
+							{/* Add Product Modal */}
+							<Modal show={this.state.showAddProduct} onHide={() => this.setState({ showAddProduct: false })} style={{ zIndex: "999999" }}>
+								<Modal.Header closeButton>
+									<Modal.Title>Add Product to Shared Wishlist</Modal.Title>
+								</Modal.Header>
+								<Modal.Body style={{ overflow: "auto", overflowY: "auto", height: "400px" }} >
+									<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+										{products.slice(0, 12).map(product => (
+											<div
+												key={product.id}
+												onClick={() => {
+													this.addProductToWishlist(product);
+													this.setState({ showAddProduct: false });
+													message.success(`Added ${product.name}!`);
+												}}
+												style={{
+													padding: '8px',
+													border: '1px solid #eee',
+													borderRadius: '8px',
+													cursor: 'pointer',
+													textAlign: 'center',
+													transition: 'all 0.2s'
+												}}
+												onMouseEnter={e => e.currentTarget.style.borderColor = '#FF9900'}
+												onMouseLeave={e => e.currentTarget.style.borderColor = '#eee'}
+											>
+												<img src={product.image} alt={product.name}
+													style={{ width: '80px', height: '80px', objectFit: 'cover', borderRadius: '4px' }}
+													onError={e => { e.target.style.display = 'none'; }}
+												/>
+												<p style={{ fontSize: '11px', margin: '4px 0 0', fontWeight: '500' }}>
+													{product.name.substring(0, 30)}...
+												</p>
+												<p style={{ fontSize: '13px', margin: '2px 0 0', fontWeight: '700', color: '#FF9900' }}>
+													₹{product.price.toLocaleString()}
+												</p>
+											</div>
+										))}
+									</div>
+								</Modal.Body>
+							</Modal>
 						</div>
+
+						{/* Shopping Sidebar */}
+						{this.state.showSidebar && (
+							<div style={{ width: '320px', height: '100vh', position: 'relative' }}>
+								<ShopSidebar
+									wishlist={this.state.sharedWishlist}
+									username={this.state.username}
+									participants={this.state.participants}
+									onVote={this.handleVote}
+									onRemove={this.handleRemoveFromWishlist}
+								/>
+								{/* Quick Add Button */}
+								<div
+									onClick={() => this.setState({ showAddProduct: true })}
+									style={{
+										position: 'absolute',
+										top: '12px',
+										right: '12px',
+										width: '32px',
+										height: '32px',
+										borderRadius: '50%',
+										background: '#FF9900',
+										display: 'flex',
+										alignItems: 'center',
+										justifyContent: 'center',
+										cursor: 'pointer',
+										boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+										zIndex: 5
+									}}
+								>
+									<AddIcon style={{ color: '#232f3e', fontSize: '20px' }} />
+								</div>
+							</div>
+						)}
 					</div>
 				}
+
+				{/* AI ChatBot */}
+				{!this.state.askForUsername && <ChatBot />}
 			</div>
 		)
 	}

@@ -12,8 +12,16 @@ class Navbar extends Component {
     window.location.href = path;
   }
 
+  getCartCount = () => {
+    try {
+      const cart = JSON.parse(localStorage.getItem('shopTogether_cart') || '[]');
+      return cart.reduce((sum, item) => sum + (item.qty || 1), 0);
+    } catch (e) { return 0; }
+  }
+
   render() {
     const { t, language, toggleLanguage } = this.context;
+    const cartCount = this.getCartCount();
 
     return (
       <nav style={{
@@ -83,6 +91,16 @@ class Navbar extends Component {
           >
             {t.tryOn}
           </div>
+
+          <IconButton
+            onClick={() => this.goTo('/checkout')}
+            style={{ color: 'white', padding: '8px', marginLeft: '4px' }}
+            title="Cart"
+          >
+            <Badge badgeContent={cartCount} color="error" max={99}>
+              <ShoppingCartIcon style={{ fontSize: '24px' }} />
+            </Badge>
+          </IconButton>
 
           <div
             onClick={toggleLanguage}

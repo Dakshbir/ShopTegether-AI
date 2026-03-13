@@ -3,6 +3,8 @@ import { LanguageContext } from '../context/LanguageContext';
 import Navbar from '../components/Navbar';
 import ChatBot from '../components/ChatBot';
 import PriceAlert from '../components/PriceAlert';
+import RecommendationEngine, { trackProductView } from '../components/RecommendationEngine';
+import SizePredictor from '../components/SizePredictor';
 import { getProductById } from '../data/products';
 import { Button } from '@material-ui/core';
 import StarIcon from '@material-ui/icons/Star';
@@ -22,6 +24,34 @@ class ProductDetail extends Component {
       wishlisted: false,
       addedToCart: false,
     };
+  }
+
+  addToCart = (product) => {
+    try {
+      const cart = JSON.parse(localStorage.getItem('shopTogether_cart') || '[]');
+      const existing = cart.find(i => i.id === product.id && i.size === this.state.selectedSize);
+      if (existing) {
+        existing.qty = (existing.qty || 1) + 1;
+      } else {
+        cart.push({
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          originalPrice: product.originalPrice,
+          image: product.image,
+          brand: product.brand,
+          size: this.state.selectedSize,
+          qty: 1,
+        });
+      }
+      localStorage.setItem('shopTogether_cart', JSON.stringify(cart));
+    } catch (e) {}
+    this.setState({ addedToCart: true });
+  }
+
+  componentDidMount() {
+    const product = getProductById(this.getProductId());
+    if (product) trackProductView(product.id);
   }
 
   getProductId = () => {
@@ -152,9 +182,9 @@ class ProductDetail extends Component {
 
               {/* Sizes */}
               {product.sizes && (
-                <div style={{ marginBottom: '20px' }}>
+                <div style={{ marginBottom: '16px' }}>
                   <p style={{ fontWeight: '600', margin: '0 0 8px', color: '#232f3e' }}>{t.selectSize}</p>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
                     {product.sizes.map(size => (
                       <div
                         key={size}
@@ -162,8 +192,7 @@ class ProductDetail extends Component {
                         style={{
                           padding: '8px 16px',
                           border: this.state.selectedSize === size ? '2px solid #FF9900' : '1px solid #ddd',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
+                          borderRadius: '6px', cursor: 'pointer',
                           fontWeight: this.state.selectedSize === size ? '600' : '400',
                           background: this.state.selectedSize === size ? 'rgba(255,153,0,0.08)' : 'white',
                           fontSize: '14px'
@@ -173,14 +202,16 @@ class ProductDetail extends Component {
                       </div>
                     ))}
                   </div>
+                  {/* AI Size Predictor */}
+                  <SizePredictor product={product} language={language} />
                 </div>
               )}
 
               {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
                 <Button
                   variant="contained"
-                  onClick={() => this.setState({ addedToCart: true })}
+                  onClick={() => this.addToCart(product)}
                   style={{
                     background: '#FF9900',
                     color: '#232f3e',
@@ -192,7 +223,7 @@ class ProductDetail extends Component {
                   }}
                   startIcon={<ShoppingCartIcon />}
                 >
-                  {this.state.addedToCart ? (language === 'en' ? 'Added!' : 'जोड़ा गया!') : t.addToCart}
+                  {this.state.addedToCart ? (language === 'en' ? '✓ Added to Cart' : '✓ जोड़ा गया!') : t.addToCart}
                 </Button>
                 <Button
                   variant="outlined"
@@ -208,6 +239,22 @@ class ProductDetail extends Component {
                   {this.state.wishlisted ? <FavoriteIcon /> : <FavoriteBorderIcon />}
                 </Button>
               </div>
+              <Button
+                variant="contained"
+                fullWidth
+                onClick={() => { this.addToCart(product); window.location.href = '/checkout'; }}
+                style={{
+                  background: '#232f3e',
+                  color: 'white',
+                  fontWeight: 'bold',
+                  textTransform: 'none',
+                  padding: '10px 24px',
+                  borderRadius: '8px',
+                  marginBottom: '16px'
+                }}
+              >
+                {language === 'hi' ? 'अभी खरीदें' : 'Buy Now'}
+              </Button>
 
               {/* Social Actions */}
               <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -251,6 +298,20 @@ class ProductDetail extends Component {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Recommendations */}
+        <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '0 24px' }}>
+          <RecommendationEngine
+            currentProduct={product}
+            title={language === 'hi' ? '✨ आपके लिए सुझाव' : '✨ Recommended for You'}
+            maxItems={4}
+          />
+          <RecommendationEngine
+            currentProduct={null}
+            title={language === 'hi' ? '🔥 ट्रेंडिंग प्रोडक्ट्स' : '🔥 Trending Now'}
+            maxItems={4}
+          />
         </div>
 
         <ChatBot />

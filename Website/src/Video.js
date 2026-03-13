@@ -26,7 +26,13 @@ import ShopSidebar from './components/ShopSidebar'
 import ChatBot from './components/ChatBot'
 import products from './data/products'
 
-const server_url = process.env.NODE_ENV === 'production' ? ' ' : "http://localhost:4001"
+const server_url = process.env.NODE_ENV === 'production' ? '' : "http://localhost:4001"
+
+// Derive Jitsi room name from URL path
+const getJitsiRoom = () => {
+	const path = window.location.pathname.replace(/\//g,'').replace(/[^a-zA-Z0-9]/g,'') || 'ShopTogetherRoom';
+	return `ShopTogetherAI${path}`;
+}
 
 var connections = {}
 const peerConnectionConfig = {
@@ -42,7 +48,9 @@ class Video extends Component {
 	constructor(props) {
 		super(props)
 
-		this.localVideoref = React.createRef()
+		this.localVideoref    = React.createRef()
+		this.jitsiContainerRef = React.createRef()
+		this.jitsiApi         = null
 
 		this.videoAvailable = false
 		this.audioAvailable = false
@@ -439,30 +447,70 @@ class Video extends Component {
 	}
 
 	copyUrl = () => {
-		let text = window.location.href
+		// Share the Jitsi Meet URL — works from anywhere, not localhost
+		const jitsiUrl = `https://meet.jit.si/${getJitsiRoom()}`;
+		const shareText = `🛍️ Join my ShopTogether AI session!\n📹 Video Call: ${jitsiUrl}`;
+		const textToCopy = jitsiUrl;
 		if (!navigator.clipboard) {
-			let textArea = document.createElement("textarea")
-			textArea.value = text
-			document.body.appendChild(textArea)
-			textArea.focus()
-			textArea.select()
-			try {
-				document.execCommand('copy')
-				message.success("Link copied to clipboard!")
-			} catch (err) {
-				message.error("Failed to copy")
-			}
-			document.body.removeChild(textArea)
-			return
+			let ta = document.createElement("textarea");
+			ta.value = textToCopy;
+			document.body.appendChild(ta);
+			ta.select();
+			try { document.execCommand('copy'); message.success("Video call link copied! Share it with friends 🎉"); }
+			catch(e) { message.error("Failed to copy"); }
+			document.body.removeChild(ta);
+			return;
 		}
-		navigator.clipboard.writeText(text).then(function () {
-			message.success("Link copied to clipboard!")
-		}, () => {
-			message.error("Failed to copy")
-		})
+		navigator.clipboard.writeText(textToCopy).then(() => {
+			message.success("Video call link copied! Share with friends 🎉");
+		}, () => { message.error("Failed to copy"); });
 	}
 
-	connect = () => this.setState({ askForUsername: false }, () => this.getMedia())
+	shareOnWhatsApp = () => {
+		const jitsiUrl = `https://meet.jit.si/${getJitsiRoom()}`;
+		const text = encodeURIComponent(`🛍️ Let's shop together! Join my ShopTogether AI session:\n${jitsiUrl}`);
+		window.open(`https://wa.me/?text=${text}`, '_blank');
+	}
+
+	connect = () => this.setState({ askForUsername: false }, () => {
+		this.getMedia()
+		this.loadAndInitJitsi()
+	})
+
+	loadAndInitJitsi = () => {
+		if (window.JitsiMeetExternalAPI) { this.initJitsi(); return; }
+		const s = document.createElement('script');
+		s.src = 'https://meet.jit.si/external_api.js';
+		s.async = true;
+		s.onload = () => this.initJitsi();
+		s.onerror = () => console.warn('Jitsi load failed – using WebRTC only');
+		document.head.appendChild(s);
+	}
+
+	initJitsi = () => {
+		const container = this.jitsiContainerRef.current;
+		if (!container || !window.JitsiMeetExternalAPI) return;
+		if (this.jitsiApi) { try { this.jitsiApi.dispose(); } catch(e){} }
+		this.jitsiApi = new window.JitsiMeetExternalAPI('meet.jit.si', {
+			roomName: getJitsiRoom(),
+			parentNode: container,
+			width: '100%',
+			height: '100%',
+			configOverwrite: {
+				startWithAudioMuted: false,
+				startWithVideoMuted: false,
+				disableDeepLinking: true,
+				prejoinPageEnabled: false,
+			},
+			interfaceConfigOverwrite: {
+				TOOLBAR_BUTTONS: ['microphone','camera','desktop','fullscreen','hangup','tileview'],
+				SHOW_JITSI_WATERMARK: false,
+				SHOW_BRAND_WATERMARK: false,
+				DEFAULT_REMOTE_DISPLAY_NAME: 'Shopper',
+			},
+			userInfo: { displayName: this.state.username || 'Shopper' },
+		});
+	}
 
 	isChrome = function () {
 		let userAgent = (navigator && (navigator.userAgent || '')).toLowerCase()
@@ -529,85 +577,9 @@ class Video extends Component {
 							}}>
 								<h2 style={{ margin: '0 0 4px', color: '#232f3e' }}>ShopTogether AI</h2>
 								<p style={{ color: '#888', margin: '0 0 24px', fontSize: '14px' }}>Join the shopping session</p>
-								<Input
-									placeholder="Your name"
-									value={this.state.username}
-									onChange={e => this.handleUsername(e)}
-									style={{ marginBottom: '16px' }}
-									fullWidth
-								/>
-								<Button
-									variant="contained"
-									onClick={this.connect}
-									fullWidth
-									style={{
-										background: '#FF9900',
-										color: '#232f3e',
-										fontWeight: 'bold',
-										padding: '12px',
-										borderRadius: '8px',
-										textTransform: 'none',
-										fontSize: '16px'
-									}}
-								>
-									Join Session
-								</Button>
-							</div>
-
-							<div style={{ marginTop: '24px' }}>
-								<video id="my-video" ref={this.localVideoref} autoPlay muted style={{
-									borderRadius: '12px',
-									borderStyle: "solid", borderColor: "#bdbdbd", objectFit: "fill",
-									width: "320px", height: "240px"
-								}}></video>
-							</div>
-						</div>
-					</div>
-					:
-					<div style={{ display: 'flex', height: '100vh', background: '#1a1a2e' }}>
-						{/* Video Area */}
-						<div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
-							{/* Top Bar */}
-							<div style={{
-								padding: '8px 16px',
-								background: 'rgba(0,0,0,0.3)',
-								display: 'flex',
-								alignItems: 'center',
-								justifyContent: 'space-between',
-								zIndex: 10
-							}}>
-								<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-									<span style={{ color: '#FF9900', fontWeight: 'bold', fontSize: '16px' }}>ShopTogether AI</span>
-									<span style={{
-										background: '#388e3c',
-										color: 'white',
-										padding: '2px 8px',
-										borderRadius: '10px',
-										fontSize: '11px'
-									}}>
-										{this.state.participants} online
-									</span>
-								</div>
-								<div style={{ display: 'flex', gap: '8px' }}>
-									<Input
-										value={window.location.href}
-										disabled
-										style={{ color: 'white', fontSize: '12px', width: '200px' }}
-									/>
-									<Button
-										size="small"
-										onClick={this.copyUrl}
-										style={{
-											background: '#FF9900',
-											color: '#232f3e',
-											fontSize: '11px',
-											textTransform: 'none',
-											fontWeight: 'bold',
-											borderRadius: '6px'
-										}}
-									>
-										Copy Link
-									</Button>
+								<span style={{ color:'#aaa', fontSize:'11px' }}>🔗 {getJitsiRoom().slice(0,24)}...</span>
+								<Button size="small" onClick={this.copyUrl} style={{ background:'#FF9900', color:'#232f3e', fontSize:'11px', textTransform:'none', fontWeight:'bold', borderRadius:'6px' }}>Copy Link</Button>
+								<Button size="small" onClick={this.shareOnWhatsApp} style={{ background:'#25D366', color:'white', fontSize:'11px', textTransform:'none', fontWeight:'bold', borderRadius:'6px' }}>WhatsApp</Button>
 								</div>
 							</div>
 

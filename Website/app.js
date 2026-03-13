@@ -1,3 +1,4 @@
+require('dotenv').config()
 const express = require('express')
 const http = require('http')
 var cors = require('cors')
@@ -78,7 +79,11 @@ app.post('/api/chat', async (req, res) => {
 		let reply;
 		try {
 			const OpenAI = require('openai');
-			const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+			// Groq is OpenAI-compatible and free — sign up at console.groq.com
+			const openai = new OpenAI({
+				apiKey: process.env.GROQ_API_KEY,
+				baseURL: 'https://api.groq.com/openai/v1'
+			});
 
 			const messages = [
 				{ role: 'system', content: SYSTEM_PROMPT },
@@ -87,7 +92,7 @@ app.post('/api/chat', async (req, res) => {
 			];
 
 			const completion = await openai.chat.completions.create({
-				model: 'gpt-4o-mini',
+				model: 'llama-3.1-8b-instant',
 				messages: messages,
 				max_tokens: 500,
 				temperature: 0.7,
